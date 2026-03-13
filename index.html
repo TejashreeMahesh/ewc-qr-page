@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>EWC: Honmoon Hunter</title>
+    <style>
+        :root {
+            --ewha-green: #00462a;
+            --neon-purple: #bc13fe;
+            --demon-red: #ff0055;
+            --gold: #ffd700;
+        }
+        body {
+            margin: 0; background: #000; color: white;
+            font-family: 'Courier New', Courier, monospace;
+            overflow: hidden; display: flex; align-items: center;
+            justify-content: center; height: 100vh; touch-action: none;
+        }
+        #game-container {
+            position: relative; width: 100vw; height: 100vh;
+            max-width: 500px; background: #050505;
+        }
+        canvas { display: block; touch-action: none; }
+        .ui-overlay {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            display: flex; flex-direction: column; align-items: center;
+            justify-content: center; text-align: center; background: rgba(0,0,0,0.95);
+            padding: 30px; box-sizing: border-box; z-index: 10;
+        }
+        button {
+            background: var(--ewha-green); color: white; border: none;
+            padding: 20px 40px; font-size: 18px; font-weight: bold;
+            border-radius: 50px; margin-top: 20px; box-shadow: 0 0 15px var(--ewha-green);
+        }
+        input {
+            padding: 15px; width: 80%; margin: 20px 0; background: #111;
+            border: 2px solid var(--ewha-green); color: white; text-align: center;
+            font-size: 16px; border-radius: 8px;
+        }
+        .hidden { display: none !important; }
+        #stats {
+            position: absolute; top: 15px; width: 100%; display: flex;
+            justify-content: space-around; color: #00ffcc; z-index: 5;
+        }
+    </style>
+</head>
+<body>
+
+<div id="game-container">
+    <div id="stats" class="hidden">
+        <span>SCORE: <span id="score">0</span></span>
+        <span>ENERGY: <span id="lives">3</span></span>
+    </div>
+
+    <div id="screen-lore" class="ui-overlay">
+        <h1>HONMOON</h1>
+        <p>The AI Demons are flooding Ewha with <br><b style="color:var(--demon-red)">"ARTIFICIAL WORDS."</b></p>
+        <button onclick="showScreen('screen-quote')">Next</button>
+    </div>
+
+    <div id="screen-quote" class="ui-overlay hidden">
+        <p style="font-style: italic; font-size: 18px;">"Every essay they write is a voice stolen. The demons made you write but the hunters will make you think."</p>
+        <button onclick="showScreen('screen-name')">Enter</button>
+    </div>
+
+    <div id="screen-name" class="ui-overlay hidden">
+        <h2>IDENTIFY HUNTER</h2>
+        <input type="text" id="playerName" placeholder="Your Name">
+        <button onclick="setupWelcome()">Confirm</button>
+    </div>
+
+    <div id="screen-welcome" class="ui-overlay hidden">
+        <h2 id="welcomeMsg" style="color:var(--gold)"></h2>
+        <p>Fight the AI bricks to protect your voice!</p>
+        <button onclick="startGame()">Start Battle</button>
+    </div>
+
+    <div id="screen-code1" class="ui-overlay hidden">
+        <h2 style="color: #00ffcc;">LEVEL CLEAR!</h2>
+        <p>To continue the seal:<br>1. Go to <b>ECC B1 Floor</b>.<br>2. Find the EWC Poster for <b>CODE #1</b>.</p>
+        <input type="text" id="inputCode1" placeholder="Enter Code 1">
+        <button onclick="checkCode1()">Unlock Next Step</button>
+    </div>
+
+    <div id="screen-code2" class="ui-overlay hidden">
+        <h2 style="color: var(--gold);">NEXT STEP UNLOCKED</h2>
+        <p>Go to <b>Room B116 (EWC)</b>.<br>Find the <b>Final Code</b> near the door!</p>
+        <input type="text" id="inputCode2" placeholder="Enter Final Code">
+        <button onclick="checkCode2()">Seal Honmoon</button>
+    </div>
+
+    <div id="screen-final" class="ui-overlay hidden">
+        <h2 style="color: var(--gold);">HONMOON SEALED</h2>
+        <p>Thank you for helping the English Writing Center fight the AI demons!</p>
+        <p style="border: 1px dashed var(--gold); padding: 15px; background: rgba(255,215,0,0.05);"><b>SHOW THIS TO EWC STAFF FOR YOUR GIFT!</b></p>
+        <button onclick="location.reload()">Restart</button>
+    </div>
+
+    <canvas id="gameCanvas"></canvas>
+</div>
+
+<script>
+    const canvas = document.getElementById("gameCanvas");
+    const ctx = canvas.getContext("2d");
+    
+    let x, y, dx, dy, paddleX;
+    let paddleWidth = 100;
+    let paddleHeight = 15;
+    let ballRadius = 8;
+    let bricks = [];
+    let score = 0;
+    let lives = 3;
+    let gameRunning = false;
+
+    const demonNames = ["Gemini-stein", "GPTT-cula", "Copilotman"];
+
+    function showScreen(id) {
+        document.querySelectorAll('.ui-overlay').forEach(s => s.classList.add('hidden'));
+        if(id !== 'none') document.getElementById(id).classList.remove('hidden');
+    }
+
+    function setupWelcome() {
+        let name = document.getElementById("playerName").value || "Hunter";
+        document.getElementById("welcomeMsg").innerText = `Welcome ${name} to the EWC.`;
+        showScreen('screen-welcome');
+    }
+
+    function resizeCanvas() {
+        canvas.width = window.innerWidth;
+        canvas.height = window.innerHeight;
+        paddleX = (canvas.width - paddleWidth) / 2;
+    }
+
+    function startGame() {
+        showScreen('none');
+        document.getElementById("stats").classList.remove("hidden");
+        resizeCanvas();
+        score = 0;
+        lives = 3;
+        x = canvas.width / 2;
+        y = canvas.height - 150;
+        dx = 4;
+        dy = -4;
+        
+        bricks = [];
+        for(let c=0; c<3; c++) {
+            bricks[c] = [];
+            for(let r=0; r<4; r++) {
+                bricks[c][r] = { x:0, y:0, status:1, name: demonNames[Math.floor(Math.random()*3)] };
+            }
+        }
+        gameRunning = true;
+        draw();
+    }
+
+    // Touch Controls
+    function movePaddle(e) {
+        e.preventDefault();
+        let clientX = e.touches ? e.touches[0].clientX : e.clientX;
+        let relativeX = clientX - canvas.offsetLeft;
+        if(relativeX > 0 && relativeX < canvas.width) {
+            paddleX = relativeX - paddleWidth / 2;
+        }
+    }
+    canvas.addEventListener('touchmove', movePaddle, {passive: false});
+    canvas.addEventListener('touchstart', movePaddle, {passive: false});
+    canvas.addEventListener('mousemove', movePaddle);
+
+    function draw() {
+        if(!gameRunning) return;
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        
+        let activeBricks = 0;
+        for(let c=0; c<3; c++) {
+            for(let r=0; r<4; r++) {
+                let b = bricks[c][r];
+                if(b.status == 1) {
+                    activeBricks++;
+                    let bx = c * (canvas.width / 3) + 5;
+                    let by = r * 45 + 80;
+                    b.x = bx; b.y = by;
+                    ctx.fillStyle = r % 2 == 0 ? "#ff0055" : "#bc13fe";
+                    ctx.fillRect(bx, by, (canvas.width / 3) - 10, 35);
+                    ctx.fillStyle = "white";
+                    ctx.font = "bold 10px Arial";
+                    ctx.textAlign = "center";
+                    ctx.fillText(b.name, bx + (canvas.width/6) - 5, by + 22);
+
+                    if(x > bx && x < bx + (canvas.width / 3)-10 && y > by && y < by + 35) {
+                        dy = -dy; b.status = 0; score += 10;
+                        document.getElementById("score").innerText = score;
+                    }
+                }
+            }
+        }
+
+        if(activeBricks === 0) { gameRunning = false; showScreen('screen-code1'); }
+
+        ctx.beginPath();
+        ctx.arc(x, y, ballRadius, 0, Math.PI*2);
+        ctx.fillStyle = "white";
+        ctx.fill();
+        ctx.closePath();
+
+        ctx.fillStyle = "#00462a";
+        ctx.fillRect(paddleX, canvas.height - 80, paddleWidth, paddleHeight);
+
+        if(x + dx > canvas.width - ballRadius || x + dx < ballRadius) dx = -dx;
+        if(y + dy < ballRadius) dy = -dy;
+        else if(y + dy > canvas.height - 80) {
+            if(x > paddleX && x < paddleX + paddleWidth) dy = -dy;
+            else {
+                lives--;
+                document.getElementById("lives").innerText = lives;
+                if(!lives) { alert("AI OVERWHELM! TRY AGAIN."); location.reload(); }
+                else { x = canvas.width/2; y = canvas.height-150; dx = 4; dy = -4; }
+            }
+        }
+        x += dx; y += dy;
+        requestAnimationFrame(draw);
+    }
+
+    // UPDATED CODES
+    function checkCode1() {
+        const val = document.getElementById("inputCode1").value.trim();
+        // Case-sensitive check for the underscores as requested
+        if(val === "EWC_over_AI") showScreen('screen-code2');
+        else alert("Incorrect Code. Check the B1 Poster!");
+    }
+
+    function checkCode2() {
+        const val = document.getElementById("inputCode2").value.trim();
+        if(val === "B116_B4_GPT") showScreen('screen-final');
+        else alert("Incorrect Final Code!");
+    }
+</script>
+</body>
+</html>
